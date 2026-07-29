@@ -1,6 +1,8 @@
-<p align="center">
-  <img src="docs/diagrams/architecture.svg" alt="AgentMind" width="720">
-</p>
+# AgentMind v0.3
+
+> **文件优先 · Git 原生 · MCP 就绪**
+>
+> 解决 AI 协作编程中"会话即遗忘"的 AI 项目工作空间系统
 
 <p align="center">
   <a href="https://github.com/Eric-huang799/AgentMind/blob/master/LICENSE">
@@ -21,13 +23,6 @@
 </p>
 
 <p align="center">
-  <b>文件优先 · Git 原生 · MCP 就绪</b><br>
-  <sub>解决 AI 协作编程中"会话即遗忘"的 AI 项目工作空间系统</sub>
-</p>
-
----
-
-<p align="center">
   <a href="README.md">🇬🇧 English</a>
   &nbsp;·&nbsp;
   <a href="#快速开始">快速开始</a>
@@ -41,9 +36,142 @@
 
 ---
 
-## 痛点
+## 系统架构
 
-当你同时用 Claude、Kimi、Copilot、Cursor 写代码时，每个新会话都是从零开始的：
+```mermaid
+flowchart TB
+    subgraph EXTERNAL["外部 Agent"]
+        direction LR
+        A1["Claude Code"]
+        A2["Kimi Code"]
+        A3["GitHub Copilot"]
+        A4["Cursor"]
+    end
+
+    subgraph ENTRY["入口"]
+        B["AGENTS.md"]
+    end
+
+    subgraph MIND[".agentmind/mind/"]
+        direction LR
+        C1["project.yaml<br/>项目级简报<br/>800 tokens"]
+        C2["handoff.md<br/>移交摘要<br/>500 tokens"]
+        C3["modules/*.yaml<br/>模块上下文<br/>1200 tokens"]
+        C4["thoughts/*.md<br/>思维蒸馏"]
+    end
+
+    subgraph SKILLS[".agentmind/skills/"]
+        direction LR
+        D1["registry.yaml<br/>+ schema.json<br/>+ 6 个 skill 定义"]
+    end
+
+    subgraph DOCS["人类可见"]
+        E1["docs/adr/<br/>架构决策记录"]
+    end
+
+    subgraph CLI["agentmind CLI"]
+        direction LR
+        F1["init"]
+        F2["status"]
+        F3["verify"]
+        F4["distill"]
+        F5["skill run"]
+    end
+
+    EXTERNAL -->|"读取"| ENTRY
+    ENTRY -->|"加载上下文"| MIND
+    ENTRY -->|"发现"| SKILLS
+    ENTRY -->|"引用"| DOCS
+    MIND -->|"喂给"| CLI
+    SKILLS -->|"驱动"| CLI
+    CLI -->|"写入"| MIND
+    MIND -->|"版本追踪"| G[("Git")]
+
+    style EXTERNAL fill:#1a1a2e,stroke:#4A90D9,color:#fff
+    style ENTRY fill:#4A90D9,color:#fff
+    style MIND fill:#50B86C,color:#fff
+    style SKILLS fill:#E8A838,color:#fff
+    style DOCS fill:#9B59B6,color:#fff
+    style CLI fill:#E74C3C,color:#fff
+    style G fill:#2C3E50,color:#fff
+```
+
+---
+
+## 工作流程
+
+```mermaid
+flowchart LR
+    subgraph S1["1. 启动"]
+        direction TB
+        A["Agent 启动"] --> B["读取 project.yaml<br/>+ modules/*.yaml<br/>+ handoff.md"]
+    end
+
+    subgraph S2["2. 编码"]
+        direction TB
+        C["遵守 frozen_elements"] --> D["写代码<br/>不越层调用"]
+    end
+
+    subgraph S3["3. 提交"]
+        E["git commit<br/>代码变更"]
+    end
+
+    subgraph S4["4. 蒸馏"]
+        direction TB
+        F["生成 thought.md"] --> G["更新模块 YAML<br/>更新 handoff.md"]
+    end
+
+    subgraph S5["5. 验证"]
+        H["agentmind verify<br/>agentmind status"]
+    end
+
+    S1 --> S2 --> S3 --> S4 --> S5
+    S5 -.->|"下一个会话"| S1
+
+    style S1 fill:#50B86C,color:#fff
+    style S2 fill:#4A90D9,color:#fff
+    style S3 fill:#2C3E50,color:#fff
+    style S4 fill:#E8A838,color:#fff
+    style S5 fill:#9B59B6,color:#fff
+```
+
+---
+
+## 技能体系
+
+```mermaid
+flowchart TB
+    subgraph CAT1["📋 上下文 (context)"]
+        direction TB
+        SK1["project-brief<br/>项目简报<br/>→ YAML"]
+        SK2["module-context<br/>模块上下文<br/>→ frozen/决策/债务"]
+        SK3["handoff<br/>移交摘要<br/>→ 契约/决策"]
+    end
+
+    subgraph CAT2["📜 历史 (history)"]
+        direction TB
+        SK4["thought-chain<br/>思维蒸馏<br/>→ 任务记录"]
+        SK5["decision-lookup<br/>模块 + ADR<br/>→ 匹配的决策"]
+    end
+
+    subgraph CAT3["🔍 审计 (audit)"]
+        direction TB
+        SK6["tech-debt<br/>全部模块<br/>→ 筛选清单"]
+    end
+
+    CLI["agentmind skill run"] --> CAT1
+    CLI --> CAT2
+    CLI --> CAT3
+
+    style CAT1 fill:#50B86C,color:#fff
+    style CAT2 fill:#E8A838,color:#fff
+    style CAT3 fill:#E74C3C,color:#fff
+    style CLI fill:#4A90D9,color:#fff
+```
+
+---
+
+## 痛点
 
 ```
 会话 1：Claude 搭了认证模块，做了 5 个设计决策。
@@ -103,32 +231,7 @@ agentmind verify
 
 ---
 
-## 工作原理
-
-```mermaid
-flowchart LR
-    A["🧠 AI Agent"] -->|"读取"| B["📋 AGENTS.md"]
-    B -->|"加载"| C["📁 project.yaml<br/>800 tokens"]
-    B -->|"加载"| D["📝 handoff.md<br/>500 tokens"]
-    B -->|"加载"| E["🗂️ modules/*.yaml<br/>1200 tokens"]
-    C --> F["💻 写代码"]
-    D --> F
-    E --> F
-    F -->|"提交"| G["🔄 Git"]
-    F -->|"蒸馏"| H["📖 thought.md"]
-    H --> G
-    G -->|"下一会话"| A
-
-    style A fill:#4A90D9,color:#fff
-    style B fill:#50B86C,color:#fff
-    style C fill:#E8A838,color:#fff
-    style D fill:#E8A838,color:#fff
-    style E fill:#E8A838,color:#fff
-    style F fill:#E74C3C,color:#fff
-    style G fill:#9B59B6,color:#fff
-```
-
-### 有 AgentMind vs 没有
+## 有 vs 没有 AgentMind
 
 | 场景 | 没有 AgentMind | 有 AgentMind |
 |------|:--:|:--:|
@@ -140,8 +243,6 @@ flowchart LR
 
 ### 实验验证
 
-我们用一个真实的多 agent 场景做了压力测试：
-
 | 轮次 | Agent | 任务 | 违反约束 | 测试 |
 |:---:|-------|------|:---:|:---:|
 | 1 | deepseek-v4-pro | 构建 v1 核心 | — | 32/32 ✅ |
@@ -152,36 +253,9 @@ flowchart LR
 
 ---
 
-## 技能体系
-
-<p align="center">
-  <img src="docs/diagrams/skills.svg" alt="Skills" width="650">
-</p>
-
-6 个核心 Skill，提供结构化、可查询的项目知识访问：
-
-| Skill | 分类 | 用途 |
-|-------|:---:|------|
-| `project-brief` | 📋 context | 项目级简报：目标、约束、模块清单 |
-| `module-context` | 📋 context | 模块详情：冻结元素、决策、技术债务 |
-| `handoff` | 📋 context | 500 token 移交摘要：架构、函数契约、关键决策 |
-| `thought-chain` | 📜 history | 思维蒸馏：做了什么、哪里崩了、下一步 |
-| `decision-lookup` | 📜 history | 按关键词或 ID 检索架构决策 |
-| `tech-debt` | 🔍 audit | 按严重度和模块筛选技术债务 |
-
-```bash
-# 在 CLI 中执行任意 skill
-agentmind skill run module-context --input module=compressor section=frozen_elements
-agentmind skill run decision-lookup --input query=header
-agentmind skill run tech-debt --input severity=warning
-agentmind skill run handoff --input format=contracts_only
-```
-
----
-
 ## 核心概念
 
-### 🧊 冻结元素（Frozen Elements）
+### 冻结元素（Frozen Elements）
 标记不可删除、不可改写的精确代码片段。记录精确文件路径和行号。
 
 ```yaml
@@ -192,7 +266,7 @@ frozen_elements:
     scope: "不可删除、不可改写函数签名、不可移动位置"
 ```
 
-### 💭 思维蒸馏（Thought Distillation）
+### 思维蒸馏（Thought Distillation）
 每次任务结束后，agent 写一份结构化记录：目标、决策、改动、遇到的约束、验证结果、遗留问题。每份记录绑定一个 Git commit SHA。
 
 ```
@@ -201,10 +275,10 @@ frozen_elements:
 └── feat-lz77-r2-20260729.md      ← R2 失败记录（记录了 4 个根因）
 ```
 
-### 🪞 影子提交（Shadow Commits）
+### 影子提交（Shadow Commits）
 post-commit 钩子提醒 agent 生成思维蒸馏。只提醒不强制——避免打断快速迭代。
 
-### 🌐 语言分界规则
+### 语言分界规则
 | 元素 | 语言 |
 |------|------|
 | 字段名、枚举值、路径 | English |
@@ -243,43 +317,26 @@ agentmind skill add <name>                   # 新增 skill
 
 ---
 
-## 项目统计
-
-| 指标 | 数值 |
-|------|------|
-| 源文件 | 32 |
-| 代码行数 | ~1,600 |
-| Python 依赖 | 1（PyYAML） |
-| CLI 命令 | 9 |
-| 核心 skill | 6 |
-| 测试覆盖率（hcompress） | 32/32 通过 |
-| Git 提交 | 7 |
-
----
-
 ## 目录结构
 
 ```
 <project>/
-├── AGENTS.md                   ← Agent 入口指令
-├── .agentmind/                  ← AgentMind 根目录
-│   ├── DESIGN.md                ← 设计规范
-│   ├── mind/                    ← 上下文存储（Git 追踪）
-│   │   ├── project.yaml         ← 项目级简报
-│   │   ├── handoff.md           ← 👑 移交摘要（灵魂）
-│   │   ├── handoff-template.md  ← 移交摘要模板
-│   │   ├── modules/             ← 模块级 YAML
-│   │   └── thoughts/            ← 思维蒸馏记录
-│   ├── skills/                  ← Skill 定义
-│   │   ├── registry.yaml        ← 注册中心
-│   │   ├── schema.json          ← MCP 兼容接口
-│   │   └── *.yaml               ← 各 skill 定义
-│   └── hooks/                   ← Git 钩子
-├── docs/
-│   ├── adr/                     ← 架构决策记录
-│   └── diagrams/                ← 自动生成的架构图
-├── scripts/                     ← 工具脚本
-└── agentmind                    ← CLI 入口
+├── AGENTS.md
+├── .agentmind/
+│   ├── DESIGN.md
+│   ├── mind/
+│   │   ├── project.yaml
+│   │   ├── handoff.md               ← 👑 灵魂
+│   │   ├── handoff-template.md
+│   │   ├── modules/
+│   │   └── thoughts/
+│   ├── skills/
+│   │   ├── registry.yaml
+│   │   ├── schema.json
+│   │   └── *.yaml
+│   └── hooks/
+├── docs/adr/
+└── agentmind
 ```
 
 ---
@@ -297,13 +354,10 @@ agentmind skill add <name>                   # 新增 skill
 
 ## 参与贡献
 
-AgentMind 是**项目无关的**。把 `.agentmind/` 丢进任意 Git 仓库就能用。
-
 ```bash
 git clone https://github.com/Eric-huang799/AgentMind.git
 cd AgentMind
 pip install pyyaml
-python agentmind init
 python -m pytest tests/ -q
 ```
 
@@ -311,10 +365,4 @@ python -m pytest tests/ -q
 
 <p align="center">
   <sub>三轮预实验验证 · 真实多 agent 压力测试（deepseek → qwen2.5 → Claude）</sub>
-</p>
-
-<p align="center">
-  <a href="https://github.com/Eric-huang799/AgentMind">⭐ 给个 Star</a>
-  &nbsp;·&nbsp;
-  <a href="README.md">🇬🇧 Read in English</a>
 </p>
