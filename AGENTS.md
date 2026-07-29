@@ -6,8 +6,9 @@ This project uses AgentMind v0.3 for AI context management. All agents (Codex, C
 
 1. (Required) Read `.agentmind/mind/project.yaml` for global context
 2. (Required) Read `.agentmind/mind/modules/<target>.yaml` for module context
-3. (Recommended) Read the latest files in `.agentmind/mind/thoughts/` for recent thought chains
-4. (Recommended) Read `docs/adr/` for historical architecture decisions
+3. (Required) Read `.agentmind/mind/handoff.md` for the latest handoff summary
+4. (Recommended) Read the latest files in `.agentmind/mind/thoughts/` for recent thought chains
+5. (Recommended) Read `docs/adr/` for historical architecture decisions
 
 If a module YAML does not exist:
 - For read-only tasks: use `project.yaml` as fallback context
