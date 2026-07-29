@@ -1,0 +1,84 @@
+{
+  "version": "0.3.0",
+  "description": "AgentMind MCP Skill interface schema (reserved for future implementation)",
+  "skills": [
+    {
+      "name": "get_project_brief",
+      "description": "获取项目级 briefing，快速了解项目全局状态",
+      "input": {
+        "depth": {
+          "type": "string",
+          "enum": ["shallow", "deep"],
+          "default": "shallow",
+          "description": "shallow 仅返回 project.yaml；deep 附带活跃模块摘要"
+        }
+      },
+      "output": {
+        "type": "yaml_string",
+        "max_tokens": 800
+      }
+    },
+    {
+      "name": "get_module_context",
+      "description": "获取指定模块的完整上下文信息",
+      "input": {
+        "module": { "type": "string", "description": "模块名称" },
+        "include_deps": { "type": "boolean", "default": true }
+      },
+      "output": {
+        "type": "yaml_string",
+        "max_tokens": 1200
+      }
+    },
+    {
+      "name": "get_decision",
+      "description": "按主题或 ID 检索架构决策记录",
+      "input": {
+        "topic": { "type": "string", "description": "决策主题关键词" },
+        "id": { "type": "string", "description": "决策 ID" }
+      },
+      "output": {
+        "type": "markdown_string",
+        "max_tokens": 600
+      }
+    },
+    {
+      "name": "get_tech_debt",
+      "description": "获取技术债务清单，可按严重程度筛选",
+      "input": {
+        "severity": {
+          "type": "string",
+          "enum": ["critical", "warning", "info", "all"],
+          "default": "all"
+        }
+      },
+      "output": {
+        "type": "yaml_string",
+        "max_tokens": 600
+      }
+    },
+    {
+      "name": "get_context_diff",
+      "description": "获取两个版本之间的上下文变更摘要",
+      "input": {
+        "from": { "type": "string", "description": "起始 commit SHA" },
+        "to": { "type": "string", "description": "目标 commit SHA" }
+      },
+      "output": {
+        "type": "markdown_string",
+        "max_tokens": 400
+      }
+    },
+    {
+      "name": "get_thought_chain",
+      "description": "获取指定任务的思维蒸馏记录，用于接力工作",
+      "input": {
+        "task_id": { "type": "string", "description": "任务 ID" }
+      },
+      "output": {
+        "type": "markdown_string",
+        "max_tokens": 600
+      }
+    }
+  ]
+}

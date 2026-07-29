@@ -1,0 +1,640 @@
+#!/usr/bin/env python3
+"""AgentMind v0.3 CLI — AI project workspace system."""
+
+import argparse
+import os
+import sys
+import subprocess
+import json
+import re
+import shutil
+import textwrap
+from datetime import datetime, timezone
+from pathlib import Path
+
+try:
+    sys.stdout.reconfigure(encoding="utf-8")
+except Exception:
+    pass
+
+VERSION = "0.3.0"
+AGENTMIND_DIR = ".agentmind"
+MIND_DIR = ".agentmind/mind"
+DOCS_ADR_DIR = "docs/adr"
+
+PROJECT_YAML_TEMPLATE = textwrap.dedent("""\
+project: {project_name}
+version: "0.1.0"
+last_updated: "{date}"
+commit: "<git-sha>"
+
+workspace_capacity:
+  tokens: 800
+  note: "项目级 briefing，只含全局约束和当前阶段目标"
+
+assistant_perspective:
+  role: "<agent 在此项目中的身份>"
+  attitude: "保守优先，已跑通的逻辑不主动重构，未确认的元素不擅自删除"
+  current_goal: "<当前阶段目标>"
+  next_milestone: "<下一个里程碑>"
+
+active_constraints:
+  - "<全局约束1>"
+
+frozen_elements:
+  - element: "<精确文本>"
+    location: "<文件路径:行号>"
+    reason: "<为什么不可动，必须足够具体让 agent 能复述>"
+    scope: "不可删除、不可改写、不可移动位置"
+
+implicit_dependencies: []
+
+known_risks:
+  - "<风险描述>"
+
+modules:
+  - name: <module-name>
+    status: planned
+    brief: "<一句话描述>"
+""")
+
+MODULE_YAML_TEMPLATE = textwrap.dedent("""\
+module: {module_name}
+version: "0.1.0"
+last_updated: "{date}"
+commit: "<git-sha>"
+
+workspace_capacity:
+  tokens: 1200
+  note: "模块级工作空间，含本模块全部关键决策和冻结元素"
+
+assistant_perspective:
+  role: "{module_name} 模块维护者"
+  attitude: "<模块特定的行为基调>"
+  context: "<当前阶段和上下游关系>"
+
+responsibility: |
+  输入：<...>
+  输出：<...>
+  当前约束：<...>
+
+key_functions: []
+
+active_constraints:
+  - "<约束1>"
+
+frozen_elements:
+  - element: "<精确文本>"
+    location: "<文件路径:行号>"
+    reason: "<具体理由>"
+    scope: "不可删除、不可改写、不可移动位置"
+
+decisions:
+  - id: "<decision-id>"
+    topic: "<决策主题>"
+    decision: "<最终选择>"
+    reason: "<理由>"
+    consequences: "<后果>"
+    status: adopted
+    rejected_alternatives: []
+
+tech_debt:
+  - location: "<文件路径>"
+    severity: warning
+    description: "<债务描述>"
+    action: "<建议处理方案>"
+
+warnings:
+  - "<提醒>"
+
+next_suggestions:
+  - "<下一步建议>"
+""")
+
+
+def get_git_root() -> Path | None:
+    try:
+        result = subprocess.run(
+            ["git", "rev-parse", "--show-toplevel"],
+            capture_output=True, text=True, timeout=5
+        )
+        if result.returncode == 0:
+            return Path(result.stdout.strip())
+    except Exception:
+        pass
+    return None
+
+
+def get_latest_commit() -> str | None:
+    try:
+        result = subprocess.run(
+            ["git", "rev-parse", "HEAD"],
+            capture_output=True, text=True, timeout=5
+        )
+        if result.returncode == 0:
+            return result.stdout.strip()
+    except Exception:
+        pass
+    return None
+
+
+def ensure_dirs():
+    os.makedirs(MIND_DIR, exist_ok=True)
+    os.makedirs(f"{MIND_DIR}/modules", exist_ok=True)
+    os.makedirs(f"{MIND_DIR}/thoughts", exist_ok=True)
+    os.makedirs(f"{AGENTMIND_DIR}/skills", exist_ok=True)
+    os.makedirs(f"{AGENTMIND_DIR}/hooks", exist_ok=True)
+    os.makedirs(DOCS_ADR_DIR, exist_ok=True)
+    os.makedirs("src", exist_ok=True)
+    os.makedirs("tests", exist_ok=True)
+
+
+def cmd_init(args):
+    root = get_git_root()
+    if root is None:
+        print("error: 当前目录不在 Git 仓库中，请先运行 git init")
+        sys.exit(1)
+    os.chdir(root)
+
+    existing = Path(AGENTMIND_DIR)
+    if existing.exists() and not args.force:
+        print("error: .agentmind/ 已存在。使用 --force 强制覆盖")
+        sys.exit(1)
+
+    if args.force and existing.exists():
+        shutil.rmtree(AGENTMIND_DIR)
+
+    ensure_dirs()
+    date = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    project_name = root.name
+
+    # project.yaml
+    with open(f"{MIND_DIR}/project.yaml", "w", encoding="utf-8") as f:
+        f.write(PROJECT_YAML_TEMPLATE.format(project_name=project_name, date=date))
+
+    # AGENTS.md
+    if not Path("AGENTS.md").exists() or args.force:
+        with open("AGENTS.md", "w", encoding="utf-8") as f:
+            f.write(textwrap.dedent(f"""\
+                # {project_name}
+
+                This project uses AgentMind v{VERSION} for AI context management.
+                See `AGENTS.md` for the full protocol.
+                """))
+
+    # .agentmindignore
+    if not Path(".agentmindignore").exists() or args.force:
+        with open(".agentmindignore", "w", encoding="utf-8") as f:
+            f.write(textwrap.dedent("""\
+                # AgentMind ignore rules — files excluded from agent context reading
+                node_modules/
+                __pycache__/
+                *.pyc
+                .venv/
+                venv/
+                dist/
+                build/
+                *.egg-info/
+                .idea/
+                .vscode/
+                .DS_Store
+                Thumbs.db
+                *.log
+                temp/
+                tmp/
+                .cache/
+                """))
+
+    # DESIGN.md
+    with open(f"{AGENTMIND_DIR}/DESIGN.md", "w", encoding="utf-8") as f:
+        f.write(f"# AgentMind v{VERSION} Design Specification\n\n"
+                f"Initialized {date} for project `{project_name}`.\n\n"
+                f"See the full spec at the AgentMind repository.\n")
+
+    # skills/schema.json
+    with open(f"{AGENTMIND_DIR}/skills/schema.json", "w", encoding="utf-8") as f:
+        json.dump({
+            "version": VERSION,
+            "description": "AgentMind MCP Skill interface schema (reserved)",
+            "skills": []
+        }, f, indent=2, ensure_ascii=False)
+
+    # post-commit hook
+    post_commit_path = Path(f"{AGENTMIND_DIR}/hooks/post-commit")
+    with open(post_commit_path, "w", encoding="utf-8") as f:
+        f.write("#!/bin/bash\n"
+                "# AgentMind post-commit hook\n"
+                'echo "[AgentMind] Run agentmind distill to record your thought chain."\n')
+
+    # Install hook if requested
+    if args.install_hook:
+        hook_target = Path(".git/hooks/post-commit")
+        if hook_target.exists():
+            print("warn: .git/hooks/post-commit 已存在，跳过安装。")
+        else:
+            shutil.copy(post_commit_path, hook_target)
+            os.chmod(hook_target, 0o755)
+            print("info: post-commit 钩子已安装到 .git/hooks/")
+
+    # docs/adr/ placeholder
+    adr_readme = Path(f"{DOCS_ADR_DIR}/README.md")
+    if not adr_readme.exists():
+        with open(adr_readme, "w", encoding="utf-8") as f:
+            f.write("# Architecture Decision Records\n\nSee `agentmind verify` for ADR conventions.\n")
+
+    print(f"info: AgentMind v{VERSION} 已初始化")
+    print(f"      project: {project_name}")
+    print(f"      context: {MIND_DIR}/project.yaml")
+
+
+def cmd_distill(args):
+    root = get_git_root()
+    if root is None:
+        print("error: 当前目录不在 Git 仓库中")
+        sys.exit(1)
+    os.chdir(root)
+
+    mind_dir = Path(f"{MIND_DIR}/thoughts")
+    mind_dir.mkdir(parents=True, exist_ok=True)
+
+    commit_before = args.commit_before or "unknown"
+    commit_after = get_latest_commit() or "unknown"
+    date = datetime.now(timezone.utc).strftime("%Y%m%d")
+
+    if args.auto:
+        task_id = args.task_id or f"task-{date}"
+        parent = args.parent or "null"
+        title = args.title or "Untitled task"
+        decisions = args.decisions or []
+        modified = args.modified or []
+        constraints = args.constraints or []
+        verification = args.verification or "未验证"
+        leftover = args.leftover or []
+    else:
+        print("=== AgentMind 思维蒸馏生成器 ===")
+        print("请按模板填写以下字段（直接回车使用默认值）\n")
+        task_id = input(f"任务 ID [task-{date}]: ").strip() or f"task-{date}"
+        parent = input("父任务 ID [null]: ").strip() or "null"
+        title = input("任务目标（一句话）: ").strip() or "Untitled task"
+        print("关键决策（每行一个，空行结束）:")
+        decisions = []
+        while True:
+            line = input("  - ").strip()
+            if not line:
+                break
+            decisions.append(line)
+        print("修改位置（每行一个，空行结束，格式: path:line — description）:")
+        modified = []
+        while True:
+            line = input("  - ").strip()
+            if not line:
+                break
+            modified.append(line)
+        print("遇到的约束（每行一个，空行结束）:")
+        constraints_text = []
+        while True:
+            line = input("  - ").strip()
+            if not line:
+                break
+            constraints_text.append(line)
+        constraints = constraints_text
+        verification = input("验证结果: ").strip() or "未验证"
+        print("遗留问题（每行一个，空行结束）:")
+        leftover = []
+        while True:
+            line = input("  - ").strip()
+            if not line:
+                break
+            leftover.append(line)
+
+    filepath = mind_dir / f"{task_id}.md"
+    token_estimate = len(title) + sum(len(d) for d in decisions) + sum(len(m) for m in modified) + len(verification)
+    content = f"""---
+task_id: "{task_id}"
+parent_task: {parent}
+agent: "{args.agent or 'cli'}"
+commit_before: "{commit_before}"
+commit_after: "{commit_after}"
+status: completed
+tokens_distilled: {token_estimate}
+---
+
+## 任务目标
+{title}
+
+## 关键决策
+"""
+    for d in decisions:
+        content += f"- {d}\n"
+
+    content += "\n## 修改位置\n"
+    for m in modified:
+        content += f"- `{m}`\n"
+
+    content += f"""
+## 遇到的约束
+"""
+    for c in constraints:
+        content += f"- {c}\n"
+
+    content += f"""
+## 验证结果
+- {verification}
+
+## 遗留问题 / 下一步建议
+"""
+    for l in leftover:
+        content += f"- {l}\n"
+
+    with open(filepath, "w", encoding="utf-8") as f:
+        f.write(content)
+
+    print(f"info: 思维蒸馏已保存 → {filepath}")
+
+
+def _validate_yaml_fields(data: dict, required: list, filepath: str) -> list:
+    errors = []
+    for field in required:
+        if field not in data:
+            errors.append(f"{filepath}: 缺少必需字段 '{field}'")
+    return errors
+
+
+def cmd_verify(args):
+    root = get_git_root()
+    if root is None:
+        print("error: 当前目录不在 Git 仓库中")
+        sys.exit(1)
+    os.chdir(root)
+
+    mind_path = Path(MIND_DIR)
+    if not mind_path.exists():
+        print("error: .agentmind/mind/ 不存在，请先运行 agentmind init")
+        sys.exit(1)
+
+    try:
+        import yaml
+    except ImportError:
+        print("error: 需要 PyYAML 库。运行: pip install pyyaml")
+        sys.exit(1)
+
+    errors = []
+    warnings = []
+
+    # Verify project.yaml
+    pyaml_path = mind_path / "project.yaml"
+    if not pyaml_path.exists():
+        errors.append(f"MISSING: {pyaml_path}")
+    else:
+        try:
+            with open(pyaml_path, encoding="utf-8") as f:
+                pdata = yaml.safe_load(f)
+            if pdata is None:
+                errors.append(f"{pyaml_path}: 文件为空或格式错误")
+            else:
+                project_required = ["project", "version", "assistant_perspective", "frozen_elements", "modules"]
+                errors.extend(_validate_yaml_fields(pdata, project_required, str(pyaml_path)))
+                if "modules" in pdata and isinstance(pdata["modules"], list):
+                    for m in pdata["modules"]:
+                        if not isinstance(m, dict) or "name" not in m or "status" not in m:
+                            errors.append(f"{pyaml_path}: modules 列表中某项缺少 name 或 status")
+                        elif "status" in m and m["status"] not in ("stable", "in_progress", "planned"):
+                            warnings.append(f"{pyaml_path}: module '{m.get('name', '?')}' status 值无效: {m['status']}")
+        except Exception as e:
+            errors.append(f"{pyaml_path}: 解析失败 — {e}")
+
+    # Verify modules/
+    modules_dir = mind_path / "modules"
+    if modules_dir.exists():
+        module_required = ["module", "version", "assistant_perspective", "frozen_elements", "key_functions"]
+        for mod_file in sorted(modules_dir.glob("*.yaml")):
+            try:
+                with open(mod_file, encoding="utf-8") as f:
+                    mdata = yaml.safe_load(f)
+                if mdata is None:
+                    errors.append(f"{mod_file}: 文件为空或格式错误")
+                    continue
+                errors.extend(_validate_yaml_fields(mdata, module_required, str(mod_file)))
+                # Validate frozen_elements
+                if "frozen_elements" in mdata and isinstance(mdata["frozen_elements"], list):
+                    for fe in mdata["frozen_elements"]:
+                        if not isinstance(fe, dict):
+                            errors.append(f"{mod_file}: frozen_elements 中包含非字典对象")
+                        else:
+                            for fe_field in ("element", "location", "reason", "scope"):
+                                if fe_field not in fe:
+                                    errors.append(f"{mod_file}: frozen_element 缺少 '{fe_field}'")
+                # Validate decisions
+                if "decisions" in mdata and isinstance(mdata["decisions"], list):
+                    for dec in mdata["decisions"]:
+                        for dec_field in ("id", "topic", "decision", "reason", "status"):
+                            if dec_field not in dec if isinstance(dec, dict) else True:
+                                errors.append(f"{mod_file}: decision 缺少 '{dec_field}'")
+            except Exception as e:
+                errors.append(f"{mod_file}: 解析失败 — {e}")
+
+    if errors:
+        print(f"\n  ERRORS ({len(errors)}):")
+        for e in errors:
+            print(f"    ✗ {e}")
+    if warnings:
+        print(f"\n  WARNINGS ({len(warnings)}):")
+        for w in warnings:
+            print(f"    ! {w}")
+
+    if not errors and not warnings:
+        print("  All checks passed.")
+    elif errors:
+        print(f"\n  Result: {len(errors)} error(s), {len(warnings)} warning(s)")
+        sys.exit(1)
+    else:
+        print(f"\n  Result: {len(warnings)} warning(s) only (non-fatal)")
+
+
+def cmd_status(args):
+    root = get_git_root()
+    if root is None:
+        print("error: 当前目录不在 Git 仓库中")
+        sys.exit(1)
+    os.chdir(root)
+
+    mind_path = Path(MIND_DIR)
+    if not mind_path.exists():
+        print("error: .agentmind/mind/ 不存在，请先运行 agentmind init")
+        sys.exit(1)
+
+    try:
+        import yaml
+    except ImportError:
+        print("error: 需要 PyYAML 库。运行: pip install pyyaml")
+        sys.exit(1)
+
+    pyaml_path = mind_path / "project.yaml"
+    if not pyaml_path.exists():
+        print("error: project.yaml 不存在")
+        sys.exit(1)
+
+    with open(pyaml_path, encoding="utf-8") as f:
+        pdata = yaml.safe_load(f)
+
+    header = "=" * 50
+    print(header)
+    print(f"  Project: {pdata.get('project', 'unknown')}")
+    print(f"  Version: {pdata.get('version', 'N/A')}")
+    print(f"  Updated: {pdata.get('last_updated', 'N/A')}")
+    ap = pdata.get("assistant_perspective", {})
+    print(f"  Goal:    {ap.get('current_goal', 'N/A')}")
+    print(f"  Next:    {ap.get('next_milestone', 'N/A')}")
+    print(header)
+
+    # Modules
+    modules = pdata.get("modules", [])
+    print(f"\n  Modules ({len(modules)}):")
+    status_icon = {"stable": "[+]", "in_progress": "[~]", "planned": "[ ]"}
+    for m in modules:
+        icon = status_icon.get(m.get("status", ""), "?")
+        print(f"    {icon} {m.get('name', '?')}  [{m.get('status', '?')}]  {m.get('brief', '')}")
+
+    # Tech debt across all modules
+    modules_dir = mind_path / "modules"
+    total_debt = 0
+    debt_severity = {"critical": 0, "warning": 0, "info": 0}
+    if modules_dir.exists():
+        for mod_file in modules_dir.glob("*.yaml"):
+            try:
+                with open(mod_file, encoding="utf-8") as f:
+                    mdata = yaml.safe_load(f)
+                for td in mdata.get("tech_debt", []) or []:
+                    if isinstance(td, dict):
+                        sev = td.get("severity", "info")
+                        debt_severity[sev] = debt_severity.get(sev, 0) + 1
+                        total_debt += 1
+            except Exception:
+                pass
+
+    print(f"\n  Tech Debt: {total_debt} total "
+          f"(critical={debt_severity['critical']}, "
+          f"warning={debt_severity['warning']}, "
+          f"info={debt_severity['info']})")
+
+    # Recent thoughts
+    thoughts_dir = mind_path / "thoughts"
+    if thoughts_dir.exists():
+        thought_files = sorted(thoughts_dir.glob("*.md"), reverse=True)
+        recent = thought_files[:5]
+        if recent:
+            print(f"\n  Recent Thoughts ({len(thought_files)} total):")
+            for tf in recent:
+                with open(tf, encoding="utf-8") as f:
+                    front = f.read(500)
+                match = re.search(r'task_id:\s*"([^"]+)"', front)
+                tid = match.group(1) if match else tf.stem
+                match = re.search(r'commit_after:\s*"([^"]+)"', front)
+                commit = match.group(1)[:7] if match else "?"
+                print(f"    → {tid}  [{commit}]")
+        else:
+            print("\n  Recent Thoughts: (none)")
+
+    # Constraints
+    constraints = pdata.get("active_constraints", [])
+    print(f"\n  Active Constraints: {len(constraints)}")
+    for c in constraints:
+        print(f"    • {c}")
+
+    # Risks
+    risks = pdata.get("known_risks", [])
+    print(f"\n  Known Risks: {len(risks)}")
+    for r in risks:
+        print(f"    ⚠ {r}")
+
+    print()
+
+
+def cmd_module_add(args):
+    root = get_git_root()
+    if root is None:
+        print("error: 当前目录不在 Git 仓库中")
+        sys.exit(1)
+    os.chdir(root)
+
+    mind_dir = Path(MIND_DIR)
+    if not mind_dir.exists():
+        print("error: .agentmind/mind/ 不存在，请先运行 agentmind init")
+        sys.exit(1)
+
+    date = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    modules_dir = mind_dir / "modules"
+    modules_dir.mkdir(parents=True, exist_ok=True)
+    mod_path = modules_dir / f"{args.name}.yaml"
+
+    if mod_path.exists() and not args.force:
+        print(f"error: 模块 '{args.name}' 已存在。使用 --force 覆盖")
+        sys.exit(1)
+
+    with open(mod_path, "w", encoding="utf-8") as f:
+        f.write(MODULE_YAML_TEMPLATE.format(module_name=args.name, date=date))
+
+    print(f"info: 模块模板已创建 → {mod_path}")
+
+
+def main():
+    parser = argparse.ArgumentParser(
+        prog="agentmind",
+        description=f"AgentMind v{VERSION} — AI project workspace system"
+    )
+    parser.add_argument("--version", action="version", version=f"agentmind {VERSION}")
+    subparsers = parser.add_subparsers(dest="command")
+
+    # init
+    p_init = subparsers.add_parser("init", help="在当前项目初始化 .agentmind/ 目录结构")
+    p_init.add_argument("--force", action="store_true", help="强制覆盖已有目录")
+    p_init.add_argument("--install-hook", action="store_true", help="安装 post-commit Git 钩子")
+
+    # distill
+    p_distill = subparsers.add_parser("distill", help="生成思维蒸馏文件")
+    p_distill.add_argument("--auto", action="store_true", help="非交互模式")
+    p_distill.add_argument("--task-id", help="任务 ID")
+    p_distill.add_argument("--parent", help="父任务 ID")
+    p_distill.add_argument("--title", help="任务目标")
+    p_distill.add_argument("--agent", default="cli", help="Agent 标识")
+    p_distill.add_argument("--commit-before", help="起始 commit SHA")
+    p_distill.add_argument("--decisions", nargs="*", help="关键决策列表")
+    p_distill.add_argument("--modified", nargs="*", help="修改位置列表")
+    p_distill.add_argument("--constraints", nargs="*", help="遇到的约束列表")
+    p_distill.add_argument("--verification", help="验证结果")
+    p_distill.add_argument("--leftover", nargs="*", help="遗留问题列表")
+
+    # verify
+    subparsers.add_parser("verify", help="验证 .agentmind/mind/ 下的 YAML 文件")
+
+    # status
+    subparsers.add_parser("status", help="显示当前项目的上下文状态")
+
+    # module
+    p_module = subparsers.add_parser("module", help="模块管理")
+    p_module_sub = p_module.add_subparsers(dest="module_command")
+    p_add = p_module_sub.add_parser("add", help="新增模块")
+    p_add.add_argument("name", help="模块名称")
+    p_add.add_argument("--force", action="store_true", help="覆盖已有模块")
+
+    args = parser.parse_args()
+
+    if args.command == "init":
+        cmd_init(args)
+    elif args.command == "distill":
+        cmd_distill(args)
+    elif args.command == "verify":
+        cmd_verify(args)
+    elif args.command == "status":
+        cmd_status(args)
+    elif args.command == "module":
+        if args.module_command == "add":
+            cmd_module_add(args)
+        else:
+            print("usage: agentmind module add <name>")
+    else:
+        parser.print_help()
+
+
+if __name__ == "__main__":
+    main()

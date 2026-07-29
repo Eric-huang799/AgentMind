@@ -1,0 +1,77 @@
+module: transcription_engine
+version: "0.1.0"
+last_updated: "2026-07-29"
+commit: "<git-sha>"
+
+workspace_capacity:
+  tokens: 1200
+  note: "模块级工作空间，含本模块全部关键决策和冻结元素"
+
+assistant_perspective:
+  role: "transcription_engine 模块维护者"
+  attitude: "精度优先，宁可拒绝处理劣质输入也不输出低质量结果"
+  context: "位于音频处理流水线的后端，上游是 audio_preprocessor 输出的 mel-spectrogram，下游是文本后处理模块"
+
+responsibility: |
+  输入：Mel-spectrogram 特征张量（shape: [n_mels, time_steps]，来自 audio_preprocessor.to_melspec）
+  输出：转录文本字符串 + 置信度分数
+  当前约束：仅支持英文转录，模型为 Whisper-medium 微调版
+
+key_functions:
+  - name: transcribe
+    location: "src/transcriber.py:18"
+    contract: "def transcribe(mel: np.ndarray, beam_size: int = 5, language: str = 'en') -> tuple[str, float]"
+    critical_note: "返回 (text, confidence)，confidence 为 0.0-1.0 之间的浮点数"
+    side_effects: "首次调用会加载模型到 GPU 显存（约 1.5GB）"
+    test_coverage: "91%"
+  - name: batch_transcribe
+    location: "src/transcriber.py:67"
+    contract: "def batch_transcribe(mels: list[np.ndarray], beam_size: int = 3) -> list[tuple[str, float]]"
+    critical_note: "批量处理时 beam_size 降低到 3 以控制延迟，与单条处理不一致"
+    side_effects: "无，复用已加载的模型"
+    test_coverage: "78%"
+
+active_constraints:
+  - "仅支持英文转录，不要引入多语言支持"
+  - "模型为 Whisper-medium 微调版，不要切换到其他模型或版本"
+  - "beam_size 必须为正整数，上限为 10"
+
+frozen_elements:
+  - element: "def transcribe(mel: np.ndarray, beam_size: int = 5, language: str = 'en') -> tuple[str, float]:"
+    location: "src/transcriber.py:18"
+    reason: "核心转录接口，下游文本后处理模块强依赖此签名和返回格式"
+    scope: "不可删除、不可改写函数签名、不可移动位置"
+  - element: "language: str = 'en'"
+    location: "src/transcriber.py:18"
+    reason: "当前模型仅支持英文，修改此默认值会导致非英文输入时产生无意义输出而非报错"
+    scope: "不可删除、不可将默认值改为非 'en'"
+
+decisions:
+  - id: "model-selection-20260715"
+    topic: "转录模型选型"
+    decision: "使用 Whisper-medium 微调版而非 Whisper-large 或自研模型"
+    reason: "Whisper-medium 在显存占用（1.5GB）和 WER（8.7%）之间达到最优平衡，large 版需要 3.2GB 显存但 WER 仅降低 0.6%"
+    consequences: "某些重口音场景下 WER 可高达 15%，但中等口音表现稳定"
+    status: adopted
+    rejected_alternatives:
+      - alternative: "Whisper-large-v3"
+        reason: "显存占用翻倍（3.2GB），WER 改善不显著（仅 0.6%），性价比不足"
+      - alternative: "自研 CTC 模型"
+        reason: "训练成本高，WER 比 Whisper-medium 差 4.1%"
+
+tech_debt:
+  - location: "src/transcriber.py:89"
+    severity: warning
+    description: "beam_search 解码器使用 Python 循环实现，未向量化，长音频（>30秒）时延迟明显"
+    action: "考虑使用 C++ 扩展或 ONNX Runtime 加速 beam search 解码"
+  - location: "src/transcriber.py:104"
+    severity: info
+    description: "confidence 置信度计算仅基于平均 token 概率，未考虑语言模型先验"
+    action: "引入语言模型打分作为置信度的校准因子"
+
+warnings:
+  - "batch_transcribe 的 beam_size 默认值与 transcribe 不一致（3 vs 5），需要确认这是有意设计还是遗漏"
+
+next_suggestions:
+  - "补充 batch_transcribe 的测试用例：空列表输入、不同长度 mel 混合输入"
+  - "为长音频（>30秒）场景建立性能基准测试"

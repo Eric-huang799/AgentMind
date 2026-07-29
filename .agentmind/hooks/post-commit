@@ -1,0 +1,40 @@
+#!/bin/bash
+# AgentMind post-commit hook v0.3
+# 提交后检查是否有对应的思维蒸馏记录
+# 不强制阻断提交，仅给出提醒
+
+LATEST_COMMIT=$(git rev-parse HEAD)
+THOUGHTS_DIR=".agentmind/mind/thoughts"
+COMMIT_MSG=$(git log -1 --pretty=%B "$LATEST_COMMIT")
+
+# 跳过 AgentMind 自身的上下文变更提交
+if echo "$COMMIT_MSG" | grep -qE '^mind:|^context:|^docs/adr:'; then
+    exit 0
+fi
+
+# 如果 commit message 中包含 [mind: <task_id>] 标记，跳过检查
+if echo "$COMMIT_MSG" | grep -qE '\[mind:\s*\S+\]'; then
+    exit 0
+fi
+
+# 检查 thoughts 目录下是否有文件引用了该 commit hash
+THOUGHTS_EXIST=0
+if [ -d "$THOUGHTS_DIR" ]; then
+    for thought_file in "$THOUGHTS_DIR"/*.md; do
+        [ -f "$thought_file" ] || continue
+        if grep -q "$LATEST_COMMIT" "$thought_file" 2>/dev/null; then
+            THOUGHTS_EXIST=1
+            break
+        fi
+    done
+fi
+
+if [ "$THOUGHTS_EXIST" -eq 0 ]; then
+    echo ""
+    echo "============================================"
+    echo "  AgentMind: 当前 commit 没有关联的思维蒸馏记录"
+    echo "  建议运行: agentmind distill --auto"
+    echo "  或在 commit message 中使用: [mind: <task_id>]"
+    echo "============================================"
+    echo ""
+fi

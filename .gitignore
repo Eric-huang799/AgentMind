@@ -1,0 +1,33 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+dist/
+build/
+.venv/
+venv/
+
+# IDEs
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Obsidian
+.obsidian/
+
+# Project-specific
+unpacked_docx/
+check_final/
+final_check/
+verify_final/
+verify_output/
+verify2_output/
+review/
+*.txt
+!requirements.txt
+SPIE_*.docx

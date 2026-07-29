@@ -1,0 +1,77 @@
+module: audio_preprocessor
+version: "0.1.0"
+last_updated: "2026-07-29"
+commit: "<git-sha>"
+
+workspace_capacity:
+  tokens: 1200
+  note: "模块级工作空间，含本模块全部关键决策和冻结元素"
+
+assistant_perspective:
+  role: "audio_preprocessor 模块维护者"
+  attitude: "数据管道思维，输入输出契约严格，不引入非必要的归一化策略"
+  context: "位于音频处理流水线的最前端，上游是原始音频文件，下游是 transcription_engine"
+
+responsibility: |
+  输入：原始音频文件（WAV, 16kHz, mono）
+  输出：Mel-spectrogram 特征张量（shape: [n_mels, time_steps]）
+  当前约束：采样率固定 16kHz，不支持重采样；仅支持 mono 输入
+
+key_functions:
+  - name: load_audio
+    location: "src/preprocessor.py:12"
+    contract: "def load_audio(path: str) -> tuple[np.ndarray, int]"
+    critical_note: "返回 (waveform, sample_rate)，调用方需自行校验 sample_rate == 16000"
+    side_effects: "无"
+    test_coverage: "85%"
+  - name: to_melspec
+    location: "src/preprocessor.py:34"
+    contract: "def to_melspec(waveform: np.ndarray, sample_rate: int, n_mels: int = 80, normalize: bool = False) -> np.ndarray"
+    critical_note: "normalize 参数为实验性功能，默认关闭以避免破坏下游模块的数值假设"
+    side_effects: "无"
+    test_coverage: "72%"
+
+active_constraints:
+  - "采样率固定 16kHz，不要在 load_audio 中引入重采样逻辑"
+  - "to_melspec 的 normalize 参数默认必须为 False"
+  - "Mel 频带数 n_mels 可调，但最少不低于 40"
+
+frozen_elements:
+  - element: "def load_audio(path: str) -> tuple[np.ndarray, int]:"
+    location: "src/preprocessor.py:12"
+    reason: "下游 transcription_engine 强依赖此函数签名，修改会导致整个流水线断裂"
+    scope: "不可删除、不可改写函数签名、不可移动位置"
+  - element: "n_mels: int = 80"
+    location: "src/preprocessor.py:34"
+    reason: "80 是经过 3 轮实验验证的最优值，调整需要重新标定下游模型"
+    scope: "不可删除、不可修改默认值"
+  - element: "normalize: bool = False"
+    location: "src/preprocessor.py:34"
+    reason: "normalize=True 会改变 mel 谱的能量分布，下游模块未适配"
+    scope: "不可删除、不可将默认值改为 True"
+
+decisions:
+  - id: "audio-feature-20260715"
+    topic: "音频特征提取方案选型"
+    decision: "使用 Mel-spectrogram 而非 MFCC 或原始波形"
+    reason: "Mel-spectrogram 保留更多频域信息，实验表明在语音识别任务上比 MFCC 高 3.2% WER"
+    consequences: "输入 tensor 维度增加，需要更多显存；但对模型收敛有帮助"
+    status: adopted
+    rejected_alternatives:
+      - alternative: "MFCC (13维)"
+        reason: "信息损失过大，WER 比 Mel-spectrogram 差 3.2%"
+      - alternative: "原始波形端到端"
+        reason: "训练收敛慢，需要 3 倍以上的数据量才能达到同等效果"
+
+tech_debt:
+  - location: "src/preprocessor.py:56"
+    severity: warning
+    description: "mel_basis 矩阵每次调用 to_melspec 都重新计算，应该缓存为模块级变量"
+    action: "将 mel_basis 提取为模块级单例，首次调用时计算一次后缓存"
+
+warnings:
+  - "to_melspec 的 normalize 参数的测试覆盖率仅 72%，需要补充 edge case 测试"
+
+next_suggestions:
+  - "补充 normalize=True 路径的测试用例（当前测试缺口：极端值输入、空输入、NaN 传播）"
+  - "为 mel_basis 缓存重构建立单独的技术债务处理任务"
