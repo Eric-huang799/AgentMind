@@ -1,0 +1,20 @@
+name: handoff
+version: "0.1.0"
+description: "获取最新移交摘要，含一句话定位、架构、函数契约、关键决策、当前状态"
+category: context
+
+input:
+  format:
+    type: string
+    enum: [full, contracts_only, decisions_only]
+    default: full
+    description: "full 返回全部；contracts_only 只返回函数契约表（适合弱模型）；decisions_only 只返回关键决策"
+
+output:
+  type: markdown_string
+  max_tokens: 500
+  description: "移交摘要，按指定格式返回"
+
+implementation:
+  type: builtin
+  handler: _skill_handoff

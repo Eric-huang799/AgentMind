@@ -1,0 +1,20 @@
+name: project-brief
+version: "0.1.0"
+description: "获取项目级 briefing，了解项目全局状态、模块清单、活跃约束"
+category: context
+
+input:
+  depth:
+    type: string
+    enum: [shallow, deep]
+    default: shallow
+    description: "shallow 仅返回 project.yaml；deep 含模块清单及状态"
+
+output:
+  type: yaml_string
+  max_tokens: 800
+  description: "项目级 YAML，含 project/version/assistant_perspective/modules/active_constraints"
+
+implementation:
+  type: builtin
+  handler: _skill_project_brief

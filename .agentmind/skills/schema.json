@@ -1,84 +1,58 @@
 {
-  "version": "0.3.0",
-  "description": "AgentMind MCP Skill interface schema (reserved for future implementation)",
+  "version": "0.1.0",
+  "description": "AgentMind MCP Skill interface schema",
   "skills": [
     {
       "name": "get_project_brief",
-      "description": "获取项目级 briefing，快速了解项目全局状态",
+      "description": "获取项目级 briefing，含全局约束、当前阶段目标、模块清单",
       "input": {
-        "depth": {
-          "type": "string",
-          "enum": ["shallow", "deep"],
-          "default": "shallow",
-          "description": "shallow 仅返回 project.yaml；deep 附带活跃模块摘要"
-        }
+        "depth": { "type": "string", "enum": ["shallow", "deep"], "default": "shallow" }
       },
-      "output": {
-        "type": "yaml_string",
-        "max_tokens": 800
-      }
+      "output": { "type": "yaml_string", "max_tokens": 800 }
     },
     {
       "name": "get_module_context",
-      "description": "获取指定模块的完整上下文信息",
+      "description": "获取指定模块的完整上下文，含 frozen_elements、决策、技术债务",
       "input": {
-        "module": { "type": "string", "description": "模块名称" },
-        "include_deps": { "type": "boolean", "default": true }
+        "module": { "type": "string", "required": true },
+        "section": { "type": "string", "enum": ["all", "frozen_elements", "decisions", "tech_debt", "key_functions"], "default": "all" }
       },
-      "output": {
-        "type": "yaml_string",
-        "max_tokens": 1200
-      }
+      "output": { "type": "yaml_string", "max_tokens": 1200 }
     },
     {
       "name": "get_decision",
       "description": "按主题或 ID 检索架构决策记录",
       "input": {
-        "topic": { "type": "string", "description": "决策主题关键词" },
-        "id": { "type": "string", "description": "决策 ID" }
+        "query": { "type": "string", "required": true },
+        "source": { "type": "string", "enum": ["all", "modules", "adr"], "default": "all" }
       },
-      "output": {
-        "type": "markdown_string",
-        "max_tokens": 600
-      }
+      "output": { "type": "markdown_string", "max_tokens": 600 }
     },
     {
       "name": "get_tech_debt",
-      "description": "获取技术债务清单，可按严重程度筛选",
+      "description": "获取技术债务清单，可按严重程度和模块筛选",
       "input": {
-        "severity": {
-          "type": "string",
-          "enum": ["critical", "warning", "info", "all"],
-          "default": "all"
-        }
+        "severity": { "type": "string", "enum": ["all", "critical", "warning", "info"], "default": "all" },
+        "module": { "type": "string", "default": "all" }
       },
-      "output": {
-        "type": "yaml_string",
-        "max_tokens": 600
-      }
-    },
-    {
-      "name": "get_context_diff",
-      "description": "获取两个版本之间的上下文变更摘要",
-      "input": {
-        "from": { "type": "string", "description": "起始 commit SHA" },
-        "to": { "type": "string", "description": "目标 commit SHA" }
-      },
-      "output": {
-        "type": "markdown_string",
-        "max_tokens": 400
-      }
+      "output": { "type": "yaml_string", "max_tokens": 600 }
     },
     {
       "name": "get_thought_chain",
-      "description": "获取指定任务的思维蒸馏记录，用于接力工作",
+      "description": "获取指定任务的思维蒸馏记录",
       "input": {
-        "task_id": { "type": "string", "description": "任务 ID" }
+        "task_id": { "type": "string", "required": true },
+        "include_parent": { "type": "boolean", "default": false }
       },
-      "output": {
-        "type": "markdown_string",
-        "max_tokens": 600
-      }
+      "output": { "type": "markdown_string", "max_tokens": 600 }
+    },
+    {
+      "name": "get_handoff",
+      "description": "获取最新移交摘要，含架构、函数契约、关键决策、当前状态",
+      "input": {
+        "format": { "type": "string", "enum": ["full", "contracts_only", "decisions_only"], "default": "full" }
+      },
+      "output": { "type": "markdown_string", "max_tokens": 500 }
     }
   ]
 }
