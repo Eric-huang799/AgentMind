@@ -1,0 +1,73 @@
+module: cli
+version: "0.1.0"
+last_updated: "2026-07-29"
+commit: "<git-sha>"
+
+workspace_capacity:
+  tokens: 800
+  note: "模块级工作空间，仅含 CLI 层面的关键约束"
+
+assistant_perspective:
+  role: "cli 模块维护者"
+  attitude: "简洁优先，CLI 只管入参解析和调用 compressor，不做额外逻辑"
+  context: "位于压缩管线的最外层，是用户与 hcompress 交互的唯一入口"
+
+responsibility: |
+  输入：命令行参数（compress/decompress + 文件路径）
+  输出：压缩/解压后的文件 + 终端日志
+  当前约束：仅支持文件级操作，不支持 stdin/stdout 管道
+
+key_functions:
+  - name: cmd_compress
+    location: "src/cli.py:7"
+    contract: "def cmd_compress(input_path: str, output_path: str)"
+    critical_note: "直接读写文件，不做格式检查"
+    side_effects: "读写文件系统"
+    test_coverage: "0%（CLI 函数暂未覆盖）"
+  - name: cmd_decompress
+    location: "src/cli.py:18"
+    contract: "def cmd_decompress(input_path: str, output_path: str)"
+    critical_note: "直接读写文件，不做格式检查"
+    side_effects: "读写文件系统"
+    test_coverage: "0%（CLI 函数暂未覆盖）"
+
+active_constraints:
+  - "CLI 只做参数解析和调用 compressor，不要在 CLI 层实现压缩逻辑"
+  - "compress/decompress 子命令的用法格式不可变"
+  - "文件读写使用 pathlib.Path，不引入额外的文件操作库"
+
+frozen_elements:
+  - element: "def cmd_compress(input_path: str, output_path: str):"
+    location: "src/cli.py:7"
+    reason: "main 函数强依赖此签名进行命令分发"
+    scope: "不可删除、不可改写函数签名、不可移动位置"
+  - element: "def cmd_decompress(input_path: str, output_path: str):"
+    location: "src/cli.py:18"
+    reason: "main 函数强依赖此签名进行命令分发"
+    scope: "不可删除、不可改写函数签名、不可移动位置"
+
+decisions:
+  - id: "cli-interface-20260729"
+    topic: "CLI 接口设计"
+    decision: "使用简单的 sys.argv 解析，不引入 argparse/click 等第三方库"
+    reason: "MVP 阶段保持依赖最小化。3 个子命令的逻辑足够简单，不需要框架"
+    consequences: "错误提示不如 argparse 友好，但代码量少 50%，且零依赖"
+    status: adopted
+    rejected_alternatives:
+      - alternative: "使用 click 库"
+        reason: "增加外部依赖，对 MVP 阶段是过度设计"
+
+tech_debt:
+  - location: "src/cli.py:7"
+    severity: warning
+    description: "cmd_compress 和 cmd_decompress 完全没有测试覆盖。文件 I/O 操作是出错高发区"
+    action: "添加集成测试：创建临时文件 → compress → decompress → 比对原文"
+
+warnings:
+  - "CLI 无 --help 的详细输出，当前只有 usage 行"
+  - "无进度条或 verbose 模式，大文件压缩时用户无法感知进度"
+
+next_suggestions:
+  - "补充 CLI 的集成测试"
+  - "添加 --verbose 和 --quiet 选项"
+  - "支持 stdin/stdout 管道模式"
