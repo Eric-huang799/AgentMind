@@ -1,0 +1,57 @@
+project: hcompress
+version: "0.1.0"
+last_updated: "2026-07-29"
+commit: "<git-sha>"
+
+workspace_capacity:
+  tokens: 800
+  note: "项目级 briefing，只含全局约束和当前阶段目标"
+
+assistant_perspective:
+  role: "hcompress 压缩工具开发者"
+  attitude: "保守优先，已跑通的逻辑不主动重构，未确认的元素不擅自删除。v1 的 32 个测试是真理基线"
+  current_goal: "实现 v1 核心压缩管线（Huffman + BitStream + Compressor + CLI），32 测试全过"
+  next_milestone: "v1.1：添加 LZ77 预处理 + 文件格式魔数 + 数据校验"
+
+active_constraints:
+  - "src/huffman.py 的 HuffmanNode 类的 __slots__、__lt__、is_leaf 不可修改"
+  - "src/huffman.py 的 encode/decode 函数签名不可修改"
+  - "src/bitstream.py 的 BitWriter/BitReader 公开接口不可修改"
+  - "src/compressor.py 的 compress/decompress 函数签名不可修改"
+  - "src/cli.py 的 cmd_compress/cmd_decompress 函数签名不可修改"
+  - "所有新增代码必须在 src/ 或 tests/ 目录下"
+
+frozen_elements:
+  - element: "class HuffmanNode:"
+    location: "src/huffman.py:6"
+    reason: "核心数据结构，所有模块直接或间接依赖。修改会导致整个管线断裂"
+    scope: "不可删除、不可移动位置、不可修改 __slots__ 字段名"
+  - element: "def compress(text: str) -> bytes:"
+    location: "src/compressor.py:9"
+    reason: "CLI 和外部调用方的唯一压缩入口，签名变更会破坏所有上游代码"
+    scope: "不可删除、不可改写函数签名、不可移动位置"
+  - element: "def decompress(data: bytes) -> str:"
+    location: "src/compressor.py:31"
+    reason: "CLI 和外部调用方的唯一解压入口，签名变更会破坏所有上游代码"
+    scope: "不可删除、不可改写函数签名、不可移动位置"
+
+implicit_dependencies: []
+
+known_risks:
+  - "JSON header 格式体积较大（5-15%），后续可优化为紧凑二进制但需保持向后兼容"
+  - "CLI 模块完全没有测试覆盖，回归风险高"
+  - "bitstream 的 flush_to_bytes 使用字符串拼接，大文本场景有性能瓶颈"
+
+modules:
+  - name: huffman
+    status: stable
+    brief: "霍夫曼编码核心算法：频率表 → 树 → 编码表 → 编解码"
+  - name: bitstream
+    status: stable
+    brief: "位级 I/O：BitWriter（01字符串→bytes）和 BitReader（bytes→01字符串）"
+  - name: compressor
+    status: stable
+    brief: "压缩编排器：huffman 编码 + bitstream 打包 + JSON header 封装"
+  - name: cli
+    status: in_progress
+    brief: "CLI 入口：compress/decompress 子命令，无第三方依赖"

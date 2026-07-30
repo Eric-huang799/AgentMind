@@ -1,0 +1,22 @@
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "agentmind"
+version = "0.3.0"
+description = "File-first, Git-native, MCP-ready AI project workspace system."
+readme = "README.md"
+license = {file = "LICENSE"}
+requires-python = ">=3.10"
+dependencies = ["pyyaml>=6.0"]
+
+[project.urls]
+Homepage = "https://github.com/Eric-huang799/AgentMind"
+Repository = "https://github.com/Eric-huang799/AgentMind"
+
+[project.scripts]
+agentmind = "agentmind:main"
+
+[tool.setuptools]
+py-modules = ["agentmind"]

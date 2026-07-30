@@ -1,0 +1,23 @@
+name: thought-chain
+version: "0.1.0"
+description: "获取指定任务的思维蒸馏记录，了解前因后果、踩过的坑、遗留问题"
+category: history
+
+input:
+  task_id:
+    type: string
+    required: true
+    description: "任务 ID（如 feat-v1-core-20260729）"
+  include_parent:
+    type: boolean
+    default: false
+    description: "是否追溯父任务的思维蒸馏"
+
+output:
+  type: markdown_string
+  max_tokens: 600
+  description: "思维蒸馏 Markdown，含任务目标/关键决策/修改位置/验证结果/遗留问题"
+
+implementation:
+  type: builtin
+  handler: _skill_thought_chain

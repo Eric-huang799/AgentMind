@@ -1,0 +1,106 @@
+module: huffman
+version: "0.1.0"
+last_updated: "2026-07-29"
+commit: "<git-sha>"
+
+workspace_capacity:
+  tokens: 1200
+  note: "模块级工作空间，含本模块全部关键决策和冻结元素"
+
+assistant_perspective:
+  role: "huffman 模块维护者"
+  attitude: "算法优先，数据结构不可动。霍夫曼树和编解码的核心路径已通过 32 个测试验证"
+  context: "位于压缩管线的最底层，上游是 bitstream 模块的原始数据，下游是 compressor 模块的编排逻辑"
+
+responsibility: |
+  输入：文本字符串（str）
+  输出：霍夫曼编码表（dict[str, str]）和编解码能力
+  当前约束：仅支持单字符级别的霍夫曼编码，不支持 n-gram 或自适应编码
+
+key_functions:
+  - name: build_frequency_table
+    location: "src/huffman.py:23"
+    contract: "def build_frequency_table(text: str) -> Counter"
+    critical_note: "空字符串会抛出 ValueError"
+    side_effects: "无"
+    test_coverage: "100%"
+  - name: build_huffman_tree
+    location: "src/huffman.py:28"
+    contract: "def build_huffman_tree(freq_table: Counter) -> HuffmanNode"
+    critical_note: "单字符频率表会产生仅左子节点的树，_traverse 和 decode 已适配此情况"
+    side_effects: "无"
+    test_coverage: "100%"
+  - name: build_codebook
+    location: "src/huffman.py:58"
+    contract: "def build_codebook(root: HuffmanNode) -> dict[str, str]"
+    critical_note: "遍历递归，单字符树会返回 {'char': '0'}"
+    side_effects: "无"
+    test_coverage: "100%"
+  - name: encode
+    location: "src/huffman.py:63"
+    contract: "def encode(text: str, codebook: dict[str, str]) -> str"
+    critical_note: "返回的是 01 字符串，不是 bytes。compressor 模块负责后续的位压缩"
+    side_effects: "无"
+    test_coverage: "100%"
+  - name: decode
+    location: "src/huffman.py:68"
+    contract: "def decode(bitstring: str, root: HuffmanNode) -> str"
+    critical_note: "bitstring 必须是有效的霍夫曼编码位串，无效输入会抛出 ValueError"
+    side_effects: "无"
+    test_coverage: "100%"
+
+active_constraints:
+  - "HuffmanNode 的 __slots__、__lt__、is_leaf 不可修改——compressor 和测试强依赖这些接口"
+  - "encode 返回 str 而非 bytes——这是设计决策，位压缩由 bitstream 模块负责"
+  - "build_frequency_table 的空输入保护不可移除——compressor 依赖此行为拒绝无效输入"
+
+frozen_elements:
+  - element: "__slots__ = (\"char\", \"freq\", \"left\", \"right\")"
+    location: "src/huffman.py:7"
+    reason: "HuffmanNode 的核心属性集，所有编解码逻辑依赖这四个字段。增删字段会导致整个压缩管线断裂"
+    scope: "不可删除、不可改写字段名、不可移动位置"
+  - element: "def encode(text: str, codebook: dict[str, str]) -> str:"
+    location: "src/huffman.py:63"
+    reason: "compressor 模块强依赖此签名，返回类型 str 是设计决策（不在此层做位压缩）"
+    scope: "不可删除、不可改写函数签名、不可移动位置"
+  - element: "def decode(bitstring: str, root: HuffmanNode) -> str:"
+    location: "src/huffman.py:68"
+    reason: "compressor 模块强依赖此签名，root 参数类型为 HuffmanNode 是核心设计"
+    scope: "不可删除、不可改写函数签名、不可移动位置"
+  - element: "class HuffmanNode:"
+    location: "src/huffman.py:6"
+    reason: "整个模块的核心数据结构，compressor 直接使用此类型"
+    scope: "不可删除类定义、不可移动位置"
+
+decisions:
+  - id: "encoding-format-20260729"
+    topic: "编码输出格式选型"
+    decision: "encode 返回 01 字符串（str），由 bitstream 模块负责压缩为 bytes"
+    reason: "职责分离：huffman 只负责算法，bitstream 负责位级 I/O。这样各模块可独立测试"
+    consequences: "中间态是字符串，对大文本存在内存开销，但简化了测试和调试"
+    status: adopted
+    rejected_alternatives:
+      - alternative: "encode 直接返回 bytes"
+        reason: "耦合了位压缩逻辑，导致 huffman 模块测试复杂度翻倍"
+  - id: "single-char-tree-20260729"
+    topic: "单字符霍夫曼树的表示"
+    decision: "单字符时创建仅含左子节点的内部节点，right 为 None"
+    reason: "保持树结构一致性，避免特殊分支。_traverse 和 decode 添加了 None 检查来适配"
+    consequences: "单字符时编码固定为 '0'，效率无损但实现稍复杂"
+    status: adopted
+    rejected_alternatives:
+      - alternative: "单字符时直接用叶子节点作为 root"
+        reason: "破坏了 build_huffman_tree 的返回类型约定（总是返回 HuffmanNode）"
+
+tech_debt:
+  - location: "src/huffman.py:28"
+    severity: info
+    description: "build_frequency_table 和 build_huffman_tree 每次调用都重新构建，无缓存机制。在多次压缩同一文本时浪费 CPU"
+    action: "后续可考虑引入 LRU 缓存或让 compressor 缓存树对象"
+
+warnings:
+  - "encode 返回的 01 字符串对大文本（>1MB）内存占用约为原始文本的 8 倍，需在 compressor 层关注"
+
+next_suggestions:
+  - "补充极端基准测试：1MB 纯随机文本的压缩性能"
+  - "考虑 n-gram 编码扩展（非 v1 范围）"

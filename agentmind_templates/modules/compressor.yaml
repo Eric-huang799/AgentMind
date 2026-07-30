@@ -1,0 +1,82 @@
+module: compressor
+version: "0.1.0"
+last_updated: "2026-07-29"
+commit: "<git-sha>"
+
+workspace_capacity:
+  tokens: 1200
+  note: "模块级工作空间，含本模块全部关键决策和冻结元素"
+
+assistant_perspective:
+  role: "compressor 模块维护者"
+  attitude: "编排优先，不越权修改底层模块的行为。compressor 只做胶水代码：调 huffman 编码 → bitstream 打包 → JSON header 封装"
+  context: "位于压缩管线的顶层，上游是 huffman + bitstream 两个底层模块，下游是 cli 模块和外部调用方"
+
+responsibility: |
+  输入：文本字符串（str）
+  输出：压缩后的字节数组（bytes），包含 JSON header + 压缩体
+  当前约束：header 使用 JSON 格式（便于调试），压缩体由 bitstream 打包
+
+key_functions:
+  - name: compress
+    location: "src/compressor.py:9"
+    contract: "def compress(text: str) -> bytes"
+    critical_note: "空字符串抛出 ValueError。返回格式：[4字节header长度][JSON header UTF-8][压缩体]"
+    side_effects: "无"
+    test_coverage: "83%"
+  - name: decompress
+    location: "src/compressor.py:31"
+    contract: "def decompress(data: bytes) -> str"
+    critical_note: "数据不足 4 字节时抛出 ValueError('数据损坏')。header 解析失败会向上传播异常"
+    side_effects: "无"
+    test_coverage: "83%"
+
+active_constraints:
+  - "compress 和 decompress 的函数签名不可修改——cli 和外部调用方强依赖"
+  - "header 格式为 JSON UTF-8——此设计决定不可推翻（至少 v1 阶段）"
+  - "不要在此模块中实现压缩算法逻辑——只做编排，算法放在 huffman 模块"
+
+frozen_elements:
+  - element: "def compress(text: str) -> bytes:"
+    location: "src/compressor.py:9"
+    reason: "cli 模块和测试强依赖此签名。返回 bytes 而非其他类型是 v1 不可动摇的设计决策"
+    scope: "不可删除、不可改写函数签名、不可移动位置"
+  - element: "def decompress(data: bytes) -> str:"
+    location: "src/compressor.py:31"
+    reason: "cli 模块和测试强依赖此签名。输入 bytes 输出 str 的契约必须保持"
+    scope: "不可删除、不可改写函数签名、不可移动位置"
+  - element: "header = json.dumps({\"freq\": dict(freq_table), \"original_bit_length\": original_bit_length}"
+    location: "src/compressor.py:21"
+    reason: "header 的 JSON 格式包含 freq 和 original_bit_length 两个关键字段，decompress 强依赖此结构解析"
+    scope: "不可删除 freq 和 original_bit_length 字段，不可改变 JSON 序列化方式"
+
+decisions:
+  - id: "header-format-20260729"
+    topic: "压缩文件 header 格式"
+    decision: "使用 JSON 序列化频率表 + 原始 bit 长度，前 4 字节存储 header 长度"
+    reason: "JSON 可读性强，便于调试和手工检查。UTF-8 编码天然支持 Unicode 字符的频率表。3 轮实验验证无性能瓶颈"
+    consequences: "header 体积较大（约占压缩后总大小的 5-15%），但换来可调试性。后续可优化为紧凑二进制格式"
+    status: adopted
+    rejected_alternatives:
+      - alternative: "紧凑二进制 header（自定义格式）"
+        reason: "调试困难，每次修改 header 结构都需要更新解析器。v1 阶段开发效率优先"
+      - alternative: "固定长度 header（如 256 字节）"
+        reason: "无法容纳大字符集的频率表（如中文文本有上千个不同字符）"
+
+tech_debt:
+  - location: "src/compressor.py:14"
+    severity: warning
+    description: "codebook 构建后被使用一次即丢弃，未缓存。如果重复压缩相同文本会浪费 CPU"
+    action: "添加 LRU 缓存或让调用方传入预构建的 codebook"
+  - location: "src/compressor.py:36"
+    severity: info
+    description: "decompress 中的 Counter(freq_table) 重建频率表是冗余操作——freq_table 已经是 dict，Counter 只是包装。但保留了它以确保类型一致性"
+    action: "可以简化为直接传 dict 给 build_huffman_tree，需要先验证 huffman 模块接受普通 dict"
+
+warnings:
+  - "header 中的 original_bit_length 是解压正确性的关键字段，损坏会导致解压数据截断或溢出"
+  - "compress 对大文本（>10MB）会一次性加载到内存，无流式处理"
+
+next_suggestions:
+  - "补充以下测试：损坏 header 的各种场景（JSON 格式错误、字段缺失、bit_length 越界）"
+  - "考虑添加 compress/decompress 的数据完整性校验（如 Adler-32）"

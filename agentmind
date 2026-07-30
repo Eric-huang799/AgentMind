@@ -21,6 +21,7 @@ VERSION = "0.3.0"
 AGENTMIND_DIR = ".agentmind"
 MIND_DIR = ".agentmind/mind"
 DOCS_ADR_DIR = "docs/adr"
+TEMPLATES_DIR = Path(__file__).resolve().parent / "agentmind_templates"
 
 PROJECT_YAML_TEMPLATE = textwrap.dedent("""\
 project: {project_name}
@@ -167,66 +168,42 @@ def cmd_init(args):
     ensure_dirs()
     date = datetime.now(timezone.utc).strftime("%Y-%m-%d")
     project_name = root.name
+    commit = get_latest_commit() or "unknown"
 
-    # project.yaml
-    with open(f"{MIND_DIR}/project.yaml", "w", encoding="utf-8") as f:
-        f.write(PROJECT_YAML_TEMPLATE.format(project_name=project_name, date=date))
+    tmpl = TEMPLATES_DIR
+    if tmpl.exists() and tmpl.is_dir():
+        _copy_tmpl(tmpl / "AGENTS.md", "AGENTS.md", project_name, date)
+        _copy_tmpl(tmpl / ".agentmindignore", ".agentmindignore", project_name, date)
+        _copy_tmpl(tmpl / "DESIGN.md", f"{AGENTMIND_DIR}/DESIGN.md", project_name, date)
+        _copy_tmpl(tmpl / "handoff.md", f"{MIND_DIR}/handoff.md", project_name, date)
+        _copy_tmpl(tmpl / "handoff-template.md", f"{MIND_DIR}/handoff-template.md", project_name, date)
 
-    # AGENTS.md
-    if not Path("AGENTS.md").exists() or args.force:
-        with open("AGENTS.md", "w", encoding="utf-8") as f:
-            f.write(textwrap.dedent(f"""\
-                # {project_name}
+        py_tmpl = tmpl / "project.yaml"
+        if py_tmpl.exists():
+            content = py_tmpl.read_text(encoding="utf-8")
+            content = content.replace("<project-name>", project_name)
+            content = content.replace("<git-sha>", commit)
+            with open(f"{MIND_DIR}/project.yaml", "w", encoding="utf-8") as f:
+                f.write(content)
 
-                This project uses AgentMind v{VERSION} for AI context management.
-                See `AGENTS.md` for the full protocol.
-                """))
-
-    # .agentmindignore
-    if not Path(".agentmindignore").exists() or args.force:
-        with open(".agentmindignore", "w", encoding="utf-8") as f:
-            f.write(textwrap.dedent("""\
-                # AgentMind ignore rules — files excluded from agent context reading
-                node_modules/
-                __pycache__/
-                *.pyc
-                .venv/
-                venv/
-                dist/
-                build/
-                *.egg-info/
-                .idea/
-                .vscode/
-                .DS_Store
-                Thumbs.db
-                *.log
-                temp/
-                tmp/
-                .cache/
-                """))
-
-    # DESIGN.md
-    with open(f"{AGENTMIND_DIR}/DESIGN.md", "w", encoding="utf-8") as f:
-        f.write(f"# AgentMind v{VERSION} Design Specification\n\n"
-                f"Initialized {date} for project `{project_name}`.\n\n"
-                f"See the full spec at the AgentMind repository.\n")
-
-    # skills/schema.json
-    with open(f"{AGENTMIND_DIR}/skills/schema.json", "w", encoding="utf-8") as f:
-        json.dump({
-            "version": VERSION,
-            "description": "AgentMind MCP Skill interface schema (reserved)",
-            "skills": []
-        }, f, indent=2, ensure_ascii=False)
+        for sub in ("skills", "modules", "thoughts"):
+            src_dir = tmpl / sub
+            if src_dir.exists():
+                for sf in src_dir.iterdir():
+                    dest = Path(f"{AGENTMIND_DIR}/mind/{sub}/{sf.name}" if sub in ("modules", "thoughts") else f"{AGENTMIND_DIR}/{sub}/{sf.name}")
+                    dest.parent.mkdir(parents=True, exist_ok=True)
+                    if not dest.exists() or args.force:
+                        shutil.copy2(sf, dest)
+    else:
+        with open(f"{MIND_DIR}/project.yaml", "w", encoding="utf-8") as f:
+            f.write(PROJECT_YAML_TEMPLATE.format(project_name=project_name, date=date))
 
     # post-commit hook
     post_commit_path = Path(f"{AGENTMIND_DIR}/hooks/post-commit")
     with open(post_commit_path, "w", encoding="utf-8") as f:
-        f.write("#!/bin/bash\n"
-                "# AgentMind post-commit hook\n"
+        f.write("#!/bin/bash\n# AgentMind post-commit hook\n"
                 'echo "[AgentMind] Run agentmind distill to record your thought chain."\n')
 
-    # Install hook if requested
     if args.install_hook:
         hook_target = Path(".git/hooks/post-commit")
         if hook_target.exists():
@@ -236,15 +213,24 @@ def cmd_init(args):
             os.chmod(hook_target, 0o755)
             print("info: post-commit 钩子已安装到 .git/hooks/")
 
-    # docs/adr/ placeholder
-    adr_readme = Path(f"{DOCS_ADR_DIR}/README.md")
-    if not adr_readme.exists():
-        with open(adr_readme, "w", encoding="utf-8") as f:
-            f.write("# Architecture Decision Records\n\nSee `agentmind verify` for ADR conventions.\n")
+    Path(DOCS_ADR_DIR).mkdir(parents=True, exist_ok=True)
+    Path(f"{DOCS_ADR_DIR}/README.md").write_text("# Architecture Decision Records\n", encoding="utf-8")
 
     print(f"info: AgentMind v{VERSION} 已初始化")
     print(f"      project: {project_name}")
-    print(f"      context: {MIND_DIR}/project.yaml")
+    print(f"      skills:  agentmind skill list")
+    print(f"      context: agentmind skill run handoff")
+
+
+def _copy_tmpl(src: Path, dest_rel: str, project_name: str, date: str):
+    dest = Path(dest_rel)
+    if dest.exists():
+        return
+    if not src.exists():
+        return
+    content = src.read_text(encoding="utf-8")
+    content = content.replace("<project-name>", project_name).replace("<date>", date)
+    dest.write_text(content, encoding="utf-8")
 
 
 def cmd_distill(args):

@@ -1,0 +1,45 @@
+# AgentMind ignore rules
+# Files and directories excluded from agent context reading
+# This does NOT affect version control (.gitignore is separate)
+
+# Dependencies
+node_modules/
+__pycache__/
+*.pyc
+*.pyo
+.venv/
+venv/
+.env/
+
+# Build artifacts
+dist/
+build/
+*.egg-info/
+
+# IDE and editor
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Large binaries
+*.bin
+*.pth
+*.pt
+*.onnx
+*.safetensors
+*.ckpt
+*.h5
+*.hdf5
+
+# Logs and temp
+*.log
+*.tmp
+temp/
+tmp/
+.cache/

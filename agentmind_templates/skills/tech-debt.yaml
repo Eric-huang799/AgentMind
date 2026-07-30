@@ -1,0 +1,24 @@
+name: tech-debt
+version: "0.1.0"
+description: "获取技术债务清单，可按严重程度和模块筛选"
+category: audit
+
+input:
+  severity:
+    type: string
+    enum: [all, critical, warning, info]
+    default: all
+    description: "按严重程度筛选"
+  module:
+    type: string
+    default: all
+    description: "按模块筛选，all 返回全部模块"
+
+output:
+  type: yaml_string
+  max_tokens: 600
+  description: "技术债务列表，含 location/severity/description/action"
+
+implementation:
+  type: builtin
+  handler: _skill_tech_debt

@@ -1,0 +1,58 @@
+{
+  "version": "0.1.0",
+  "description": "AgentMind MCP Skill interface schema",
+  "skills": [
+    {
+      "name": "get_project_brief",
+      "description": "获取项目级 briefing，含全局约束、当前阶段目标、模块清单",
+      "input": {
+        "depth": { "type": "string", "enum": ["shallow", "deep"], "default": "shallow" }
+      },
+      "output": { "type": "yaml_string", "max_tokens": 800 }
+    },
+    {
+      "name": "get_module_context",
+      "description": "获取指定模块的完整上下文，含 frozen_elements、决策、技术债务",
+      "input": {
+        "module": { "type": "string", "required": true },
+        "section": { "type": "string", "enum": ["all", "frozen_elements", "decisions", "tech_debt", "key_functions"], "default": "all" }
+      },
+      "output": { "type": "yaml_string", "max_tokens": 1200 }
+    },
+    {
+      "name": "get_decision",
+      "description": "按主题或 ID 检索架构决策记录",
+      "input": {
+        "query": { "type": "string", "required": true },
+        "source": { "type": "string", "enum": ["all", "modules", "adr"], "default": "all" }
+      },
+      "output": { "type": "markdown_string", "max_tokens": 600 }
+    },
+    {
+      "name": "get_tech_debt",
+      "description": "获取技术债务清单，可按严重程度和模块筛选",
+      "input": {
+        "severity": { "type": "string", "enum": ["all", "critical", "warning", "info"], "default": "all" },
+        "module": { "type": "string", "default": "all" }
+      },
+      "output": { "type": "yaml_string", "max_tokens": 600 }
+    },
+    {
+      "name": "get_thought_chain",
+      "description": "获取指定任务的思维蒸馏记录",
+      "input": {
+        "task_id": { "type": "string", "required": true },
+        "include_parent": { "type": "boolean", "default": false }
+      },
+      "output": { "type": "markdown_string", "max_tokens": 600 }
+    },
+    {
+      "name": "get_handoff",
+      "description": "获取最新移交摘要，含架构、函数契约、关键决策、当前状态",
+      "input": {
+        "format": { "type": "string", "enum": ["full", "contracts_only", "decisions_only"], "default": "full" }
+      },
+      "output": { "type": "markdown_string", "max_tokens": 500 }
+    }
+  ]
+}

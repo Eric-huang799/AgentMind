@@ -1,0 +1,88 @@
+module: bitstream
+version: "0.1.0"
+last_updated: "2026-07-29"
+commit: "<git-sha>"
+
+workspace_capacity:
+  tokens: 1200
+  note: "模块级工作空间，含本模块全部关键决策和冻结元素"
+
+assistant_perspective:
+  role: "bitstream 模块维护者"
+  attitude: "位操作精度优先，边界处理不能有任何偏差。BitWriter/BitReader 是压缩管线的 I/O 基础"
+  context: "位于 huffman 和 compressor 之间，负责将 01 字符串与 bytes 互相转换"
+
+responsibility: |
+  输入（BitWriter）：01 字符串 → 输出：填充对齐的 bytes
+  输入（BitReader）：bytes → 输出：逐位读取的 01 字符串
+  当前约束：大端序位排列，无压缩/加密
+
+key_functions:
+  - name: BitWriter.write_bit
+    location: "src/bitstream.py:10"
+    contract: "def write_bit(self, bit: str)"
+    critical_note: "仅接受 '0' 或 '1'，其他字符抛出 ValueError"
+    side_effects: "修改内部 buffer"
+    test_coverage: "100%"
+  - name: BitWriter.flush_to_bytes
+    location: "src/bitstream.py:17"
+    contract: "def flush_to_bytes(self) -> bytes"
+    critical_note: "末尾不足 8 位时用 0 填充（零填充策略），compressor 需要 separate 记录原始 bit 长度"
+    side_effects: "清空内部 buffer，设置 _byte_count"
+    test_coverage: "100%"
+  - name: BitReader.read_bit
+    location: "src/bitstream.py:35"
+    contract: "def read_bit(self) -> str"
+    critical_note: "超出数据范围抛出 EOFError，compressor 依赖此行为检测数据损坏"
+    side_effects: "递增内部指针"
+    test_coverage: "100%"
+
+active_constraints:
+  - "BitWriter 和 BitReader 的公开接口不可修改——compressor 和 huffman 模块强依赖"
+  - "位排列为大端序（MSB first），不可改为小端序"
+  - "flush_to_bytes 的零填充策略不可改——compressor 的 header 中记录了 original_bit_length 来抵消填充"
+
+frozen_elements:
+  - element: "class BitWriter:"
+    location: "src/bitstream.py:1"
+    reason: "compressor 直接实例化 BitWriter，删除或重命名会导致压缩管线断裂"
+    scope: "不可删除类定义、不可移动位置"
+  - element: "class BitReader:"
+    location: "src/bitstream.py:30"
+    reason: "compressor 直接实例化 BitReader，删除或重命名会导致解压管线断裂"
+    scope: "不可删除类定义、不可移动位置"
+  - element: "def flush_to_bytes(self) -> bytes:"
+    location: "src/bitstream.py:17"
+    reason: "compressor 依赖此方法获取压缩后的 bytes，签名和返回类型不可变"
+    scope: "不可删除、不可改写函数签名、不可移动位置"
+  - element: "def read_bit(self) -> str:"
+    location: "src/bitstream.py:35"
+    reason: "compressor 和 tests 强依赖此方法的 EOFError 行为"
+    scope: "不可删除、不可改写函数签名、不可移动位置"
+
+decisions:
+  - id: "endianness-20260729"
+    topic: "位排列方向（大端 vs 小端）"
+    decision: "使用大端序（MSB first），每个字节从最高位开始读写"
+    reason: "与人类阅读二进制一致（左高右低），便于调试和手工验证。性能差异可忽略"
+    consequences: "与某些网络协议的小端序不一致，但与所有常见压缩格式一致"
+    status: adopted
+  - id: "padding-strategy-20260729"
+    topic: "flush_to_bytes 的尾部填充策略"
+    decision: "零填充 + compressor header 中记录原始 bit 长度"
+    reason: "零填充最简单且不引入歧义。compressor 负责存储真实长度以恢复原始数据"
+    consequences: "如果 compressor 的 header 损坏，解压会得到错误长度的数据"
+    status: adopted
+
+tech_debt:
+  - location: "src/bitstream.py:17"
+    severity: warning
+    description: "flush_to_bytes 使用 Python 字符串拼接构建 bits，对大文本（>100k bits）性能退化明显"
+    action: "改用 bytearray + 位操作直接写入，避免中间字符串"
+
+warnings:
+  - "BitWriter 的 _buffer 是 list[str]，单次 flush 后清空。重复使用同一个 BitWriter 实例会导致之前的数据丢失"
+
+next_suggestions:
+  - "为 BitWriter 添加 reset() 方法以支持复用"
+  - "考虑流式写入接口（write_bit 返回 self，支持链式调用）"

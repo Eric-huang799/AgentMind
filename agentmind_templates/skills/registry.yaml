@@ -1,0 +1,42 @@
+# AgentMind Skill Registry v0.1
+# 所有 skill 的统一注册中心
+
+version: "0.1.0"
+last_updated: "2026-07-29"
+
+skills:
+  - name: project-brief
+    file: project-brief.yaml
+    description: "获取项目级 briefing，含全局约束、当前阶段目标、模块清单"
+    category: context
+    cost: low
+
+  - name: module-context
+    file: module-context.yaml
+    description: "获取指定模块的完整上下文，含 frozen_elements、决策、技术债务"
+    category: context
+    cost: low
+
+  - name: decision-lookup
+    file: decision-lookup.yaml
+    description: "按主题或 ID 检索架构决策记录（ADR）"
+    category: history
+    cost: low
+
+  - name: tech-debt
+    file: tech-debt.yaml
+    description: "获取技术债务清单，可按严重程度筛选"
+    category: audit
+    cost: low
+
+  - name: thought-chain
+    file: thought-chain.yaml
+    description: "获取指定任务的思维蒸馏记录，用于接力工作"
+    category: history
+    cost: low
+
+  - name: handoff
+    file: handoff.yaml
+    description: "获取最新移交摘要，含架构、函数契约、关键决策、当前状态"
+    category: context
+    cost: low

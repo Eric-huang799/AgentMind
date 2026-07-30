@@ -1,0 +1,24 @@
+name: decision-lookup
+version: "0.1.0"
+description: "按主题关键词或决策 ID 检索架构决策记录"
+category: history
+
+input:
+  query:
+    type: string
+    required: true
+    description: "检索关键词（如 'header'、'model'）或决策 ID（如 'header-format-20260729'）"
+  source:
+    type: string
+    enum: [all, modules, adr]
+    default: all
+    description: "检索范围：all（全部）、modules（模块 YAML 中的 decisions）、adr（docs/adr/）"
+
+output:
+  type: markdown_string
+  max_tokens: 600
+  description: "匹配的决策记录，含 topic/decision/reason/consequences/status"
+
+implementation:
+  type: builtin
+  handler: _skill_decision_lookup

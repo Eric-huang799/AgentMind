@@ -1,0 +1,24 @@
+name: module-context
+version: "0.1.0"
+description: "获取指定模块的完整上下文，含 frozen_elements、决策、技术债务、函数契约"
+category: context
+
+input:
+  module:
+    type: string
+    required: true
+    description: "模块名称（如 huffman、bitstream、compressor、cli）"
+  section:
+    type: string
+    enum: [all, frozen_elements, decisions, tech_debt, key_functions]
+    default: all
+    description: "返回指定区块，all 返回全部"
+
+output:
+  type: yaml_string
+  max_tokens: 1200
+  description: "模块级 YAML 全文或指定区块"
+
+implementation:
+  type: builtin
+  handler: _skill_module_context
