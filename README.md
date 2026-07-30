@@ -1,8 +1,8 @@
-# AgentMind v0.3
+# 🔷 AgentMind v0.3
 
-> **File-first · Git-native · MCP-ready**
+> **Your AI agents forget everything between sessions.**
 >
-> The AI project workspace system that solves "session amnesia" in vibe coding.
+> This makes them remember.
 
 <p align="center">
   <a href="https://github.com/Eric-huang799/AgentMind/blob/master/LICENSE">
@@ -25,18 +25,60 @@
 <p align="center">
   <a href="README_CN.md">🇨🇳 中文文档</a>
   &nbsp;·&nbsp;
+  <a href="#the-story">The Story</a>
+  &nbsp;·&nbsp;
   <a href="#quick-start">Quick Start</a>
   &nbsp;·&nbsp;
   <a href="#skill-system">Skills</a>
-  &nbsp;·&nbsp;
-  <a href="#concepts">Concepts</a>
   &nbsp;·&nbsp;
   <a href="#roadmap">Roadmap</a>
 </p>
 
 ---
 
-## Architecture
+## 📖 The Story
+
+<p align="center">
+  <i>Or: how I stopped crying and learned to love my agent army.</i>
+</p>
+
+Let's be real. You're like me — not a 10x engineer, just someone who wants to *build stuff*. You opened Claude Code, vibed out a project in a weekend, and felt like a god. 🧑‍💻✨
+
+Then life happened. A few weeks passed.
+
+You came back, ready to add that one killer feature. You opened the old conversation. **404. Gone. Deleted. Vanished into the cloud.** 💀
+
+So you started a new session. And now your Claude is staring at a repo it knows nothing about, like a new intern on their first day — except this intern costs tokens per thought.
+
+Now one of two things happens:
+
+| 😭 Scenario A: The Vibe Destroyer | 💸 Scenario B: The Budget Destroyer |
+|---|---|
+| Claude skims your code in 2 seconds. | Claude reads every. single. file. |
+| "I understand this perfectly," it lies. | It actually *does* understand. Amazing! |
+| Proceeds to rewrite `core.py` from scratch. | Then hands you a token bill the size of a car payment. |
+| You forgot `git init`. You have no backup. | "Why did I think I needed 4 agents?" |
+| **You now want to throw your laptop out the window.** | **Your wallet wants to throw you out the window.** |
+
+And it gets worse. These days we don't use just ONE agent — we have armies. Claude Code for heavy lifting, Kimi for fast iterations, Copilot for boilerplate, OpenClaw for automation, Hermes for something else you installed at 3am. 🪖
+
+**How do you make them talk to each other?**
+
+How does the project you built with OpenClaw get picked up by Hermes *without* reading every line of code? How does your agent fleet share context without burning a hole in your credit card?
+
+<p align="center">
+  <b>👇 Enter AgentMind. 👇</b>
+</p>
+
+AgentMind is a **500-token handoff note** that every agent leaves for the next one. Think of it as a sticky note on the fridge — not a 300-page manual, just enough to say:
+
+> *"Hey. Huffman compression tool. 4 modules. Don't touch `encode()`. 32 tests pass. Good luck."*
+
+Your agents finally remember. Your wallet breathes. You go back to feeling like a god. 🔷
+
+---
+
+## 🏗️ Architecture
 
 ```mermaid
 flowchart TB
@@ -171,31 +213,7 @@ flowchart TB
 
 ---
 
-## The Problem
-
-```
-Session 1: Claude builds auth module, makes 5 design decisions.
-Session 2: Kimi joins — knows nothing. Has to read ALL source code.
-Session 3: Copilot overwrites a "frozen" function. Pipeline breaks.
-Session 4: You've forgotten why the JSON header exists.
-
-This is "session amnesia" — the #1 pain point in AI-assisted development.
-```
-
-## The Solution
-
-```
-Session 1: Claude builds auth → writes handoff.md (500 tokens).
-Session 2: Kimi reads handoff.md → understands architecture in 3 seconds.
-Session 3: Copilot reads module YAML → sees "FROZEN: do not touch encode()".
-Session 4: You run agentmind status → see 32 tests passed, 8 debts, 3 risks.
-
-Each session inherits context. Nothing is lost.
-```
-
----
-
-## Quick Start
+## 🚀 Quick Start
 
 ```bash
 # 1. Install
