@@ -42,7 +42,7 @@
   <i>Or: how I stopped crying and learned to love my agent army.</i>
 </p>
 
-Let's be real. You're like me — not a 10x engineer, just someone who wants to *build stuff*. You opened Claude Code, vibed out a project in a weekend, and felt like a god. 🧑‍💻✨
+Let's be real. If you're like me — not a 10x engineer, just someone who wants to *build stuff*. You opened Claude Code, vibed out a project in a weekend, and felt like a god. 🧑‍💻✨
 
 Then life happened. A few weeks passed.
 
